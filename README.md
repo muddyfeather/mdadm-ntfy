@@ -1,24 +1,22 @@
 # mdadm-ntfy
 
-A state-aware `mdadm --monitor` `PROGRAM` handler that sends clean, enriched push notifications to [ntfy](https://ntfy.sh) without spamming you about routine parity checks or `mdmonitor-oneshot` quirks.
+Push notifications for Linux software RAID (`mdadm`) via [ntfy](https://ntfy.sh), without the constant false alarms.
 
-## Why?
+## What this fixes
 
-A naive `mdadm-ntfy` script triggers constant alert noise on Debian/Ubuntu/Proxmox systems:
+If you point `mdadm --monitor` at a basic notification script on Debian, Ubuntu, or Proxmox, you quickly run into two noisy quirks:
 
-1. **False-positive `DeviceDisappeared` + `NewArray` pairs**: `mdmonitor-oneshot.service` (`mdadm --monitor --oneshot --scan`) often hits a `/dev/md/md0` vs `/dev/md0` naming mismatch and emits `DeviceDisappeared` followed immediately by `NewArray` on every timer run—even when the array is completely healthy.
-2. **Nightly `RebuildStarted` / `RebuildFinished` spam during scrubs**: Large arrays scrubbed in 6-hour nightly windows via `mdcheck_start.timer` / `mdcheck_continue.timer` emit `RebuildStarted` and `RebuildFinished` every single night, plus `Rebuild20`/`40`/`60`/`80` progress events.
+1. **Phantom "array disappeared" alerts**: The periodic `mdmonitor-oneshot` timer often trips over `/dev/md/md0` vs `/dev/md0` naming and logs a `DeviceDisappeared` followed immediately by `NewArray`—even though nothing actually happened and your array is fine.
+2. **Nightly parity check spam**: On large arrays, `mdcheck` runs in 6-hour nightly windows (`mdcheck_start` / `mdcheck_continue`) until the whole array is scrubbed. `mdadm` treats each nightly window as `RebuildStarted` and `RebuildFinished`, plus `Rebuild20`/`40`/`60`/`80` progress events. On a big RAID 5/6 array, that means weeks of "rebuild" notifications every night and morning.
 
-`mdadm-ntfy` solves this by inspecting `/sys/block/<md>/md/*`, `/proc/mdstat`, and `/var/lib/mdcheck/MD_UUID_*` before deciding whether to push to ntfy or log quietly to `journald`.
+This script checks what the kernel is actually doing before sending anything to ntfy:
 
-## Features
+- If `DeviceDisappeared` fires, it checks `/sys/block/<md>/md/degraded`. If the array is still there and healthy, it logs the false alarm to `journald` and stays quiet.
+- If a sync starts or stops, it checks `sync_action` and `/var/lib/mdcheck/` to tell a routine read-only `check` apart from a real `recover`, `resync`, or `repair`.
+- Nightly scrub windows stay quiet; by default you only get one low-priority message when the full monthly scrub finishes cleanly (or an immediate high-priority alert if it finds mismatched sectors).
+- Real failures (`Fail`, `DegradedArray`, a genuine disconnect, or parity mismatches) always send an alert with the current `/proc/mdstat` status attached.
 
-- **False-positive suppression**: Verifies `/sys/block/<md>/md/degraded` before alerting on `DeviceDisappeared`.
-- **Scrub-aware**: Distinguishes read-only `check` scrubs from real `recover`/`repair`/`resync` rebuilds, and detects paused multi-night `mdcheck` windows.
-- **Rich diagnostics**: Real alerts include host, `array_state`, `degraded` count, `sync_action`, `mismatch_cnt`, and the `/proc/mdstat` block.
-- **Policy flags via `.env`**: Toggle informational/noisy events without touching code, while keeping P1 failure events (`Fail`, `DegradedArray`, genuine `DeviceDisappeared`, and parity mismatches) always enabled.
-
-## Installation
+## Setup
 
 ```bash
 git clone https://github.com/muddyfeather/mdadm-ntfy.git
@@ -26,49 +24,47 @@ cd mdadm-ntfy
 sudo ./install.sh
 ```
 
-Edit `/opt/mdadm-ntfy/.env` with your ntfy server, topic, and optional bearer token, then configure `/etc/mdadm/mdadm.conf`:
+Edit `/opt/mdadm-ntfy/.env` with your ntfy URL, topic, and token (if your server requires auth), then tell `mdadm` to use it in `/etc/mdadm/mdadm.conf`:
 
 ```text
 PROGRAM /opt/mdadm-ntfy/mdadm-ntfy.sh
 ```
 
-Reload the monitor daemon:
+Restart the monitor service so it picks up the change:
 
 ```bash
 sudo systemctl restart mdmonitor.service
 ```
 
-## Testing
+To verify your ntfy config works:
 
 ```bash
 sudo /opt/mdadm-ntfy/mdadm-ntfy.sh TestMessage /dev/md0
 ```
 
-## Configuration Flags
+## Configuration
 
-Set these in `/opt/mdadm-ntfy/.env` (or `/etc/mdadm-ntfy.env`):
+Settings live in `/opt/mdadm-ntfy/.env` (or `/etc/mdadm-ntfy.env`). All of the `NOTIFY_ON_*` toggles take `1` (send ntfy) or `0` (log to `journald` only):
 
-| Variable | Default | Description |
-| --- | --- | --- |
-| `NTFY_URL` | `https://ntfy.sh` | Base URL of your ntfy server |
-| `NTFY_TOPIC` | `mdadm-alerts` | Target ntfy topic |
-| `NTFY_TOKEN` | _(empty)_ | Optional Bearer token for authenticated topics |
-| `TITLE` | `RAID Alert (<hostname>)` | Notification title |
-| `MDADM_NTFY_ENV_FILE` | _(empty)_ | Optional external env file to source for secrets |
-| `NOTIFY_ON_FAILSPARE` | `1` | Notify on `FailSpare` |
-| `NOTIFY_ON_SPARES_MISSING` | `1` | Notify on `SparesMissing` |
-| `NOTIFY_ON_RESYNC` | `1` | Notify on non-degraded `resync`/`repair` start & finish |
-| `NOTIFY_ON_SCRUB_COMPLETE` | `1` | Send a single `low` summary when a full parity scrub finishes cleanly |
-| `NOTIFY_ON_SCRUB_WINDOW` | `0` | Notify when nightly `mdcheck` 6h scrub windows start/pause |
-| `NOTIFY_ON_PROGRESS` | `0` | Notify on `Rebuild20`/`40`/`60`/`80` progress ticks |
-| `NOTIFY_ON_NEW_ARRAY` | `0` | Notify on `NewArray` events |
-| `NOTIFY_ON_FALSE_DISAPPEAR` | `0` | Notify on suppressed `DeviceDisappeared` false positives |
-| `NOTIFY_ON_UNKNOWN` | `1` | Notify on unrecognized `mdadm` events |
+- `NTFY_URL` — Base URL of your ntfy server (default: `https://ntfy.sh`)
+- `NTFY_TOPIC` — Topic to post to (default: `mdadm-alerts`)
+- `NTFY_TOKEN` — Optional bearer token for authenticated topics
+- `TITLE` — Notification title (default: `RAID Alert (<hostname>)`)
+- `MDADM_NTFY_ENV_FILE` — Optional path to an external secrets file if you keep tokens elsewhere
+- `NOTIFY_ON_FAILSPARE` (`1`) — Alert if a hot spare fails
+- `NOTIFY_ON_SPARES_MISSING` (`1`) — Alert if a configured spare is missing
+- `NOTIFY_ON_RESYNC` (`1`) — Alert on non-degraded `resync`/`repair` events (e.g. after an unclean reboot)
+- `NOTIFY_ON_SCRUB_COMPLETE` (`1`) — Send a single low-priority summary when a full parity scrub finishes with 0 mismatches
+- `NOTIFY_ON_SCRUB_WINDOW` (`0`) — Notify every night when a 6-hour `mdcheck` window starts or pauses
+- `NOTIFY_ON_PROGRESS` (`0`) — Notify on `Rebuild20`/`40`/`60`/`80` progress ticks
+- `NOTIFY_ON_NEW_ARRAY` (`0`) — Notify on `NewArray` events
+- `NOTIFY_ON_FALSE_DISAPPEAR` (`0`) — Notify even when `DeviceDisappeared` turns out to be a false positive
+- `NOTIFY_ON_UNKNOWN` (`1`) — Forward any unrecognized `mdadm` event
 
-> **Note:** P1 failure events (`Fail`, `DegradedArray`, genuine `DeviceDisappeared`, degraded recovery, and `mismatch_cnt > 0`) are always sent regardless of flags.
+Actual drive/array failures (`Fail`, `DegradedArray`, genuine `DeviceDisappeared`, and parity mismatches) cannot be turned off via `.env` flags.
 
 ## Attribution & License
 
-Adapted from [`farooqu/mdadm-ntfy`](https://github.com/farooqu/mdadm-ntfy) (originally authored by **Daniele Sluijters** and **Umer Farooq**).
+Adapted from [`farooqu/mdadm-ntfy`](https://github.com/farooqu/mdadm-ntfy), originally written by **Daniele Sluijters** and **Umer Farooq**.
 
-Licensed under the [GNU General Public License v3.0](LICENSE). Built for Linux [`mdadm(8)`](https://man7.org/linux/man-pages/man8/mdadm.8.html) monitoring and [ntfy](https://ntfy.sh).
+Licensed under the [GNU General Public License v3.0](LICENSE).
