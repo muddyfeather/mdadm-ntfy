@@ -67,6 +67,8 @@ Set these in `/opt/mdadm-ntfy/.env` (or `/etc/mdadm-ntfy.env`):
 
 > **Note:** P1 failure events (`Fail`, `DegradedArray`, genuine `DeviceDisappeared`, degraded recovery, and `mismatch_cnt > 0`) are always sent regardless of flags.
 
-## Acknowledgments
+## Attribution & License
 
-Built for Linux [`mdadm(8)`](https://man7.org/linux/man-pages/man8/mdadm.8.html) monitoring and [ntfy](https://ntfy.sh).
+Adapted from [`farooqu/mdadm-ntfy`](https://github.com/farooqu/mdadm-ntfy) (originally authored by **Daniele Sluijters** and **Umer Farooq**).
+
+Licensed under the [GNU General Public License v3.0](LICENSE). Built for Linux [`mdadm(8)`](https://man7.org/linux/man-pages/man8/mdadm.8.html) monitoring and [ntfy](https://ntfy.sh).

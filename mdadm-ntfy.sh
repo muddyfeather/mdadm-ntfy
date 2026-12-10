@@ -2,6 +2,10 @@
 # State-aware mdadm --monitor PROGRAM handler for ntfy push notifications.
 # Inspects Linux sysfs (/sys/block/<md>/md/*), /proc/mdstat, and mdcheck state
 # to suppress false positives and routine scrub noise while enriching real alerts.
+#
+# Adapted from: https://github.com/farooqu/mdadm-ntfy (GPLv3)
+# Original Authors: Daniele Sluijters, Umer Farooq
+# License: GPLv3
 
 set -euo pipefail
 
