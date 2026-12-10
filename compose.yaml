@@ -1,0 +1,14 @@
+services:
+  mdadm-ntfy:
+    build: .
+    container_name: mdadm-ntfy
+    restart: unless-stopped
+    # mdadm --monitor needs access to host /dev/md* and /sys/block/md*
+    privileged: true
+    env_file:
+      - .env
+    volumes:
+      - /dev:/dev:ro
+      - /sys:/sys:ro
+      - /etc/mdadm/mdadm.conf:/etc/mdadm/mdadm.conf:ro
+      - /var/lib/mdcheck:/var/lib/mdcheck:ro

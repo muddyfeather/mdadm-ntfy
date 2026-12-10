@@ -81,6 +81,15 @@ is_enabled() {
     [[ "${1:-0}" == "1" || "${1:-0}" == "true" ]]
 }
 
+log_msg() {
+    local msg="$1"
+    if [[ -S /dev/log ]]; then
+        logger -t mdadm-ntfy "$msg" || true
+    else
+        printf '%s mdadm-ntfy: %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$msg" >&2
+    fi
+}
+
 telemetry_block() {
     local host
     host="$(hostname -s)"
@@ -110,7 +119,7 @@ send_message() {
 ${body}"
     fi
 
-    logger -t mdadm-ntfy "[$EVENT] $ARRAY (prio=$priority): $summary"
+    log_msg "[$EVENT] $ARRAY (prio=$priority): $summary"
 
     local curl_args=(
         -fsS --max-time 10
@@ -131,7 +140,7 @@ case "$EVENT" in
         if is_enabled "$NOTIFY_ON_NEW_ARRAY"; then
             send_message "low" "Array $ARRAY assembled" "$(telemetry_block)"
         else
-            logger -t mdadm-ntfy "[NewArray] $ARRAY ($MD_NAME): state=$ARRAY_STATE degraded=$DEGRADED (suppressed)"
+            log_msg "[NewArray] $ARRAY ($MD_NAME): state=$ARRAY_STATE degraded=$DEGRADED (suppressed)"
         fi
         ;;
     DeviceDisappeared)
@@ -140,7 +149,7 @@ case "$EVENT" in
             if is_enabled "$NOTIFY_ON_FALSE_DISAPPEAR"; then
                 send_message "low" "False-positive DeviceDisappeared on $ARRAY" "$(telemetry_block)"
             else
-                logger -t mdadm-ntfy "[DeviceDisappeared] $ARRAY: suppressed false positive ($MD_NAME active, degraded=0)"
+                log_msg "[DeviceDisappeared] $ARRAY: suppressed false positive ($MD_NAME active, degraded=0)"
             fi
             exit 0
         fi
@@ -150,7 +159,7 @@ case "$EVENT" in
         if is_enabled "$NOTIFY_ON_PROGRESS"; then
             send_message "low" "Array sync progress ($EVENT) on $ARRAY" "$(telemetry_block)"
         else
-            logger -t mdadm-ntfy "[$EVENT] $ARRAY: action=$SYNC_ACTION degraded=$DEGRADED (suppressed)"
+            log_msg "[$EVENT] $ARRAY: action=$SYNC_ACTION degraded=$DEGRADED (suppressed)"
         fi
         ;;
     RebuildStarted)
@@ -159,7 +168,7 @@ case "$EVENT" in
             if is_enabled "$NOTIFY_ON_SCRUB_WINDOW"; then
                 send_message "low" "Parity scrub started/resumed on $ARRAY" "$(telemetry_block)"
             else
-                logger -t mdadm-ntfy "[RebuildStarted] $ARRAY: routine parity check started/resumed (suppressed)"
+                log_msg "[RebuildStarted] $ARRAY: routine parity check started/resumed (suppressed)"
             fi
             exit 0
         fi
@@ -168,7 +177,7 @@ case "$EVENT" in
         elif is_enabled "$NOTIFY_ON_RESYNC"; then
             send_message "default" "Array ${SYNC_ACTION} started on $ARRAY" "$(telemetry_block)"
         else
-            logger -t mdadm-ntfy "[RebuildStarted] $ARRAY: action=$SYNC_ACTION (suppressed)"
+            log_msg "[RebuildStarted] $ARRAY: action=$SYNC_ACTION (suppressed)"
         fi
         ;;
     RebuildFinished)
@@ -187,20 +196,20 @@ case "$EVENT" in
                 if is_enabled "$NOTIFY_ON_SCRUB_WINDOW"; then
                     send_message "low" "Nightly parity scrub window paused on $ARRAY" "$(telemetry_block)"
                 else
-                    logger -t mdadm-ntfy "[RebuildFinished] $ARRAY: nightly parity check window paused (mismatch_cnt=0, suppressed)"
+                    log_msg "[RebuildFinished] $ARRAY: nightly parity check window paused (mismatch_cnt=0, suppressed)"
                 fi
                 exit 0
             fi
             if is_enabled "$NOTIFY_ON_SCRUB_COMPLETE"; then
                 send_message "low" "Parity scrub completed cleanly on $ARRAY" "0 mismatched sectors detected.\n$(telemetry_block)"
             else
-                logger -t mdadm-ntfy "[RebuildFinished] $ARRAY: parity scrub completed cleanly (suppressed)"
+                log_msg "[RebuildFinished] $ARRAY: parity scrub completed cleanly (suppressed)"
             fi
         else
             if is_enabled "$NOTIFY_ON_RESYNC"; then
                 send_message "default" "Array recovery/resync completed cleanly on $ARRAY" "$(telemetry_block)"
             else
-                logger -t mdadm-ntfy "[RebuildFinished] $ARRAY: recovery/resync completed cleanly (suppressed)"
+                log_msg "[RebuildFinished] $ARRAY: recovery/resync completed cleanly (suppressed)"
             fi
         fi
         ;;
@@ -211,7 +220,7 @@ case "$EVENT" in
         if is_enabled "$NOTIFY_ON_FAILSPARE"; then
             send_message "urgent" "Spare device failure on $ARRAY" "mdadm marked spare ${DEVICE:-unknown} as faulty on $ARRAY.\n$(telemetry_block)"
         else
-            logger -t mdadm-ntfy "[FailSpare] $ARRAY: spare ${DEVICE:-unknown} failed (suppressed)"
+            log_msg "[FailSpare] $ARRAY: spare ${DEVICE:-unknown} failed (suppressed)"
         fi
         ;;
     DegradedArray)
@@ -221,7 +230,7 @@ case "$EVENT" in
         if is_enabled "$NOTIFY_ON_SPARES_MISSING"; then
             send_message "high" "Spare drive missing on $ARRAY" "Configured spare drive is not available for $ARRAY.\n$(telemetry_block)"
         else
-            logger -t mdadm-ntfy "[SparesMissing] $ARRAY (suppressed)"
+            log_msg "[SparesMissing] $ARRAY (suppressed)"
         fi
         ;;
     TestMessage)
@@ -231,7 +240,7 @@ case "$EVENT" in
         if is_enabled "$NOTIFY_ON_UNKNOWN"; then
             send_message "default" "mdadm event: $EVENT on $ARRAY" "Device: ${DEVICE:-none}\n$(telemetry_block)"
         else
-            logger -t mdadm-ntfy "[$EVENT] $ARRAY: device=${DEVICE:-none} (suppressed)"
+            log_msg "[$EVENT] $ARRAY: device=${DEVICE:-none} (suppressed)"
         fi
         ;;
 esac

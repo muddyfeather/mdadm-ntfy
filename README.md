@@ -42,6 +42,17 @@ To verify your ntfy config works:
 sudo /opt/mdadm-ntfy/mdadm-ntfy.sh TestMessage /dev/md0
 ```
 
+## Docker (Optional)
+
+Running directly on the host is recommended so RAID alerts don't depend on the Docker daemon being healthy during a storage outage. If you're on a container-only or immutable host, you can run `mdadm --monitor --scan` in a container using the included `Dockerfile` and `compose.yaml`:
+
+```bash
+cp .env.example .env
+# Edit .env, ensure /etc/mdadm/mdadm.conf has PROGRAM /opt/mdadm-ntfy/mdadm-ntfy.sh,
+# and disable the host mdmonitor.service to avoid duplicate alerts.
+docker compose up -d --build
+```
+
 ## Configuration
 
 Settings live in `/opt/mdadm-ntfy/.env` (or `/etc/mdadm-ntfy.env`). All of the `NOTIFY_ON_*` toggles accept `1` (send ntfy) or `0` (log to `journald` only).
