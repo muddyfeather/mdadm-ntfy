@@ -226,11 +226,25 @@ case "$EVENT" in
     DegradedArray)
         send_message "urgent" "Array $ARRAY is DEGRADED" "RAID redundancy is compromised on $ARRAY.\n$(telemetry_block)"
         ;;
-    SparesMissing)
+    SparesMissing|SpareMissing)
         if is_enabled "$NOTIFY_ON_SPARES_MISSING"; then
             send_message "high" "Spare drive missing on $ARRAY" "Configured spare drive is not available for $ARRAY.\n$(telemetry_block)"
         else
-            log_msg "[SparesMissing] $ARRAY (suppressed)"
+            log_msg "[$EVENT] $ARRAY (suppressed)"
+        fi
+        ;;
+    SpareActive)
+        if is_enabled "$NOTIFY_ON_RESYNC"; then
+            send_message "default" "Spare activated on $ARRAY" "Spare disk ${DEVICE:-unknown} replaced a faulty member on $ARRAY.\n$(telemetry_block)"
+        else
+            log_msg "[SpareActive] $ARRAY: device=${DEVICE:-unknown} (suppressed)"
+        fi
+        ;;
+    MoveSpare)
+        if is_enabled "$NOTIFY_ON_RESYNC"; then
+            send_message "low" "Spare moved to $ARRAY" "Spare disk ${DEVICE:-unknown} was moved to $ARRAY.\n$(telemetry_block)"
+        else
+            log_msg "[MoveSpare] $ARRAY: device=${DEVICE:-unknown} (suppressed)"
         fi
         ;;
     TestMessage)

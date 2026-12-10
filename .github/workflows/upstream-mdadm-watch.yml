@@ -1,0 +1,81 @@
+name: Upstream mdadm Watch
+
+on:
+  schedule:
+    - cron: '0 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  check-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check latest upstream mdadm tag
+        id: check
+        run: |
+          current="$(tr -d '[:space:]' < .upstream-mdadm-version)"
+          latest="$(git ls-remote --tags --refs https://git.kernel.org/pub/scm/utils/mdadm/mdadm.git 'refs/tags/mdadm-*' \
+            | awk -F/ '{print $NF}' \
+            | grep -Ev -- '-(rc|alpha|beta)' \
+            | sort -V \
+            | tail -n 1)"
+
+          echo "current=${current}" >> "$GITHUB_OUTPUT"
+          echo "latest=${latest}" >> "$GITHUB_OUTPUT"
+
+          if [[ -n "$latest" && "$latest" != "$current" ]]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Diff Monitor.c and mdcheck between tags
+        id: diff
+        if: steps.check.outputs.changed == 'true'
+        run: |
+          cur="${{ steps.check.outputs.current }}"
+          lat="${{ steps.check.outputs.latest }}"
+          git clone --quiet --filter=blob:none --no-checkout https://git.kernel.org/pub/scm/utils/mdadm/mdadm.git /tmp/mdadm-upstream
+          cd /tmp/mdadm-upstream
+          git fetch --quiet --depth=1 origin "refs/tags/${cur}:refs/tags/${cur}" "refs/tags/${lat}:refs/tags/${lat}"
+
+          {
+            echo "### Changed files in Monitor / mdcheck"
+            echo '```'
+            git diff --stat "${cur}..${lat}" -- Monitor.c '*mdcheck*' || true
+            echo '```'
+            echo ""
+            echo "### Alert events in ${lat} Monitor.c"
+            echo '```'
+            git show "${lat}:Monitor.c" | grep -E 'alert\(' || true
+            echo '```'
+          } > /tmp/upstream_report.md
+
+      - name: Open tracking issue if not already open
+        if: steps.check.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          lat="${{ steps.check.outputs.latest }}"
+          cur="${{ steps.check.outputs.current }}"
+          title="Upstream mdadm release: ${lat}"
+
+          existing="$(gh issue list --repo "${{ github.repository }}" --state open --search "${title} in:title" --json number --jq 'length')"
+          if [[ "$existing" -eq 0 ]]; then
+            body_file="/tmp/issue_body.md"
+            {
+              echo "Upstream \`mdadm\` released **${lat}** (currently tracking **${cur}**)."
+              echo ""
+              echo "Review \`Monitor.c\` and \`mdcheck\` changes below to verify \`mdadm-ntfy.sh\` event handling and \`/var/lib/mdcheck/MD_UUID_*\` assumptions still match."
+              echo ""
+              cat /tmp/upstream_report.md
+              echo ""
+              echo "Once verified, update \`.upstream-mdadm-version\` to \`${lat}\`."
+            } > "$body_file"
+            gh issue create --repo "${{ github.repository }}" --title "$title" --body-file "$body_file"
+          fi
