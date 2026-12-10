@@ -44,22 +44,24 @@ sudo /opt/mdadm-ntfy/mdadm-ntfy.sh TestMessage /dev/md0
 
 ## Configuration
 
-Settings live in `/opt/mdadm-ntfy/.env` (or `/etc/mdadm-ntfy.env`). All of the `NOTIFY_ON_*` toggles take `1` (send ntfy) or `0` (log to `journald` only):
+Settings live in `/opt/mdadm-ntfy/.env` (or `/etc/mdadm-ntfy.env`). All of the `NOTIFY_ON_*` toggles accept `1` (send ntfy) or `0` (log to `journald` only).
 
-- `NTFY_URL` — Base URL of your ntfy server (default: `https://ntfy.sh`)
-- `NTFY_TOPIC` — Topic to post to (default: `mdadm-alerts`)
-- `NTFY_TOKEN` — Optional bearer token for authenticated topics
-- `TITLE` — Notification title (default: `RAID Alert (<hostname>)`)
-- `MDADM_NTFY_ENV_FILE` — Optional path to an external secrets file if you keep tokens elsewhere
-- `NOTIFY_ON_FAILSPARE` (`1`) — Alert if a hot spare fails
-- `NOTIFY_ON_SPARES_MISSING` (`1`) — Alert if a configured spare is missing
-- `NOTIFY_ON_RESYNC` (`1`) — Alert on non-degraded `resync`/`repair` events (e.g. after an unclean reboot)
-- `NOTIFY_ON_SCRUB_COMPLETE` (`1`) — Send a single low-priority summary when a full parity scrub finishes with 0 mismatches
-- `NOTIFY_ON_SCRUB_WINDOW` (`0`) — Notify every night when a 6-hour `mdcheck` window starts or pauses
-- `NOTIFY_ON_PROGRESS` (`0`) — Notify on `Rebuild20`/`40`/`60`/`80` progress ticks
-- `NOTIFY_ON_NEW_ARRAY` (`0`) — Notify on `NewArray` events
-- `NOTIFY_ON_FALSE_DISAPPEAR` (`0`) — Notify even when `DeviceDisappeared` turns out to be a false positive
-- `NOTIFY_ON_UNKNOWN` (`1`) — Forward any unrecognized `mdadm` event
+| Variable | Defaults to | Description |
+| --- | --- | --- |
+| `NTFY_URL` | `https://ntfy.sh` | Base URL of your ntfy server |
+| `NTFY_TOPIC` | `mdadm-alerts` | Topic to post to |
+| `NTFY_TOKEN` | _(empty)_ | Optional bearer token for authenticated topics |
+| `TITLE` | `RAID Alert (<hostname>)` | Notification title |
+| `MDADM_NTFY_ENV_FILE` | _(empty)_ | Optional path to an external secrets file if you keep tokens elsewhere |
+| `NOTIFY_ON_FAILSPARE` | `1` | Alert if a hot spare fails |
+| `NOTIFY_ON_SPARES_MISSING` | `1` | Alert if a configured spare is missing |
+| `NOTIFY_ON_RESYNC` | `1` | Alert on non-degraded `resync`/`repair` events (e.g. after an unclean reboot) |
+| `NOTIFY_ON_SCRUB_COMPLETE` | `1` | Send a single low-priority summary when a full parity scrub finishes with 0 mismatches |
+| `NOTIFY_ON_SCRUB_WINDOW` | `0` | Notify every night when a 6-hour `mdcheck` window starts or pauses |
+| `NOTIFY_ON_PROGRESS` | `0` | Notify on `Rebuild20`/`40`/`60`/`80` progress ticks |
+| `NOTIFY_ON_NEW_ARRAY` | `0` | Notify on `NewArray` events |
+| `NOTIFY_ON_FALSE_DISAPPEAR` | `0` | Notify even when `DeviceDisappeared` turns out to be a false positive |
+| `NOTIFY_ON_UNKNOWN` | `1` | Forward any unrecognized `mdadm` event |
 
 Actual drive/array failures (`Fail`, `DegradedArray`, genuine `DeviceDisappeared`, and parity mismatches) cannot be turned off via `.env` flags.
 
